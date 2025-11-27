@@ -1,0 +1,65 @@
+2. Tujuan dan Latar Belakang
+Beberapa paroki mengalami kasus QRIS donasi diganti oleh pihak tidak bertanggung jawab.
+Solusinya adalah aplikasi QRIS Checker, di mana petugas memindai seluruh QRIS donasi sebelum Misa, untuk memastikan semua masih asli dan belum diubah.
+Setiap QRIS resmi memiliki tanda tangan digital Ed25519, diverifikasi secara offline.
+● Jika QRIS sah → ✅ MATCH
+● Jika QRIS palsu → ❌ MISMATCH + foto bukti otomatis tersimpan.
+————————
+👥 3. Pengguna & Peran
+Peran
+Deskripsi
+Fitur Utama
+Petugas Lapangan
+Relawan yang melakukan pengecekan QRIS sebelum Misa
+PWA mobile: login PIN 6-digit → scan QRIS → hasil langsung ✅ / ❌
+Koordinator Paroki
+Mengatur jadwal Misa, memantau hasil & laporan
+Dashboard: status sapu, laporan mismatch
+Admin Sistem
+Setup data paroki, QRIS resmi, petugas, jadwal
+Backend FastAPI admin API
+————————
+🧠 4. Fitur Utama
+4.1. Verifikasi QRIS (Digital Signature)
+● QRIS resmi memiliki blok tanda tangan digital (Ed25519) dalam Additional Data Template (ID 62).
+● PWA dapat memverifikasi offline, tanpa internet.
+Subfield tanda tangan digital (62):
+Subfield
+Isi
+Contoh
+S0
+Key ID
+KT-PRK-001
+S1
+Timestamp
+1731145200
+S2
+Signature (Base64URL Ed25519)
+xk3A...N9ZQ
+S3
+QRIS ID
+QRKJ-ALTAR-01
+4.2. Audit & Laporan
+● Setiap hasil scan tercatat di backend:
+○ waktu scan (ts_client, ts_server)
+○ status (MATCH / MISMATCH / ERROR)
+○ petugas (pin_alias)
+○ lokasi GPS (opsional)
+○ device info
+○ foto bukti (hanya saat mismatch)
+● Data disimpan selama 1 bulan, lalu dihapus otomatis.
+4.3. Jadwal Misa & Checklist
+● Jadwal misa diatur mingguan (contoh: Sabtu 17.00, Minggu 06.00, 08.00, 10.00, 17.00, 19.00).
+● Dashboard menampilkan status per jadwal:
+○ 100% → semua QRIS tersapu
+○ <100% → notifikasi dikirim ke email koordinator 30 menit sebelum Misa
+4.4. PIN 6-digit (Statik)
+● Setiap petugas memiliki PIN unik 6-digit.
+● PIN tidak disimpan di perangkat.
+● Server menggunakan HMAC(pin, parish_salt) untuk memetakan identitas (pin_alias).
+● Salah PIN 5× → terkunci 5 menit.
+● Tidak ada superadmin di frontend.
+4.5. Notifikasi
+● Email otomatis:
+○ 📧 H-30 menit sebelum Misa: progress <100%.
+○ 📧 Saat mismatch ditemukan: kirim foto & lokasi ke koordinator.

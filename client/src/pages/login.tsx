@@ -17,14 +17,14 @@ export default function LoginPage() {
       const response = await api.login(pin);
       login(response.session_token, response.parish, response.qris_list);
       toast({
-        title: "Session Started",
-        description: `Welcome back, Petugas ${response.parish.name}`,
+        title: "Login Berhasil",
+        description: `Selamat datang, Petugas ${response.parish.name}`,
       });
       setLocation("/dashboard");
     } catch (error) {
       toast({
-        title: "Authentication Failed",
-        description: "Invalid PIN code. Please try again.",
+        title: "Gagal Masuk",
+        description: "PIN salah. Silakan coba lagi.",
         variant: "destructive",
       });
     } finally {
@@ -51,21 +51,21 @@ export default function LoginPage() {
               Katedral Jakarta
             </h1>
             <p className="text-sm font-medium text-muted-foreground uppercase tracking-widest">
-              QRIS Verification System
+              QRIS Checker System
             </p>
           </div>
         </div>
 
         <div className="bg-white/80 backdrop-blur-lg border border-white/50 shadow-xl rounded-2xl p-8 animate-in slide-in-from-bottom-8 duration-700 fade-in delay-150">
           <div className="mb-6 space-y-1">
-            <h2 className="text-lg font-semibold text-foreground">Officer Login</h2>
-            <p className="text-sm text-muted-foreground">Enter your 6-digit secure PIN</p>
+            <h2 className="text-lg font-semibold text-foreground">Login Petugas</h2>
+            <p className="text-sm text-muted-foreground">Masukkan 6 digit PIN Anda</p>
           </div>
           
           <PinInput onSubmit={handleLogin} isLoading={isLoading} />
           
           <p className="mt-6 text-xs text-muted-foreground/60">
-            Authorized personnel only. All access is logged.
+            Hanya untuk petugas yang berwenang. Aktivitas Anda tercatat.
           </p>
         </div>
       </div>

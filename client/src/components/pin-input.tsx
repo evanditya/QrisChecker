@@ -14,7 +14,7 @@ import { Loader2, ArrowRight } from "lucide-react";
 import { motion } from "framer-motion";
 
 const formSchema = z.object({
-  pin: z.string().length(6, "PIN must be exactly 6 digits").regex(/^\d+$/, "PIN must be numbers only"),
+  pin: z.string().length(6, "PIN harus 6 digit").regex(/^\d+$/, "PIN harus berupa angka"),
 });
 
 interface PinInputProps {
@@ -47,7 +47,7 @@ export default function PinInput({ onSubmit, isLoading }: PinInputProps) {
                   <Input 
                     type="password" 
                     inputMode="numeric" 
-                    placeholder="Enter 6-digit PIN" 
+                    placeholder="123456" 
                     maxLength={6}
                     className="text-center text-2xl tracking-[0.5em] font-mono h-14 border-primary/20 focus-visible:ring-primary bg-white/50 backdrop-blur-sm shadow-inner"
                     disabled={isLoading}
@@ -77,7 +77,7 @@ export default function PinInput({ onSubmit, isLoading }: PinInputProps) {
             <Loader2 className="h-5 w-5 animate-spin" />
           ) : (
             <span className="flex items-center gap-2">
-              Authenticate <ArrowRight className="h-4 w-4" />
+              Masuk <ArrowRight className="h-4 w-4" />
             </span>
           )}
         </Button>

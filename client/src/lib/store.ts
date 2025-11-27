@@ -21,6 +21,7 @@ export interface QrisItem {
 export interface ScanEvent {
   id: string;
   qris_id: string;
+  schedule_id: string; // Added to track progress per schedule
   status: 'MATCH' | 'MISMATCH' | 'ERROR';
   geo_lat: number | null;
   geo_lng: number | null;

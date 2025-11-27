@@ -5,9 +5,7 @@ import Layout from "@/components/layout";
 import Scanner from "@/components/scanner";
 import StatusCard from "@/components/status-card";
 import { Progress } from "@/components/ui/progress";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Card } from "@/components/ui/card";
-import { CheckCircle2, ListTodo, CalendarClock } from "lucide-react";
+import { CalendarClock, ListTodo } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -21,10 +19,17 @@ export default function DashboardPage() {
     timestamp: number;
   } | null>(null);
 
-  // Checklist logic
+  // Checklist logic - Filter by Selected Schedule
   const totalActive = qrisList.filter(q => q.is_active).length;
-  const scannedIds = new Set(scanQueue.filter(s => s.status === 'MATCH').map(s => s.qris_id));
-  const progress = Math.round((scannedIds.size / totalActive) * 100);
+  
+  // Only count scans that belong to the currently selected schedule
+  const scannedIds = new Set(
+    scanQueue
+      .filter(s => s.status === 'MATCH' && s.schedule_id === selectedSchedule)
+      .map(s => s.qris_id)
+  );
+  
+  const progress = totalActive > 0 ? Math.round((scannedIds.size / totalActive) * 100) : 0;
 
   const handleScan = async (data: string) => {
     setIsProcessing(true);
@@ -63,6 +68,7 @@ export default function DashboardPage() {
       const event: ScanEvent = {
         id: crypto.randomUUID(),
         qris_id: result.qrisId || "UNKNOWN",
+        schedule_id: selectedSchedule, // Attach current schedule ID
         status,
         geo_lat: latitude,
         geo_lng: longitude,
@@ -141,50 +147,19 @@ export default function DashboardPage() {
           </p>
         </div>
 
-        <Tabs defaultValue="scan" className="w-full">
-          <TabsList className="grid w-full grid-cols-2 mb-4">
-            <TabsTrigger value="scan">Scan QRIS</TabsTrigger>
-            <TabsTrigger value="list">Daftar Lokasi</TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="scan" className="mt-0">
-            {lastResult ? (
-              <StatusCard 
-                status={lastResult.status}
-                matchedQris={qrisList.find(q => q.id === lastResult.qrisId)}
-                timestamp={lastResult.timestamp}
-                onReset={handleReset}
-              />
-            ) : (
-              <Scanner onScan={handleScan} isProcessing={isProcessing} />
-            )}
-          </TabsContent>
-
-          <TabsContent value="list" className="mt-0">
-            <Card className="divide-y divide-border/50">
-              {qrisList.map((qris) => {
-                const isScanned = scannedIds.has(qris.id);
-                return (
-                  <div key={qris.id} className="p-4 flex items-center justify-between hover:bg-muted/30 transition-colors">
-                    <div className="space-y-1">
-                      <p className={`font-medium text-sm ${isScanned ? 'text-muted-foreground line-through' : 'text-foreground'}`}>
-                        {qris.location_label}
-                      </p>
-                      <p className="text-[10px] text-muted-foreground font-mono">
-                        {qris.id}
-                      </p>
-                    </div>
-                    {isScanned ? (
-                      <CheckCircle2 className="w-5 h-5 text-green-500" />
-                    ) : (
-                      <div className="w-5 h-5 rounded-full border-2 border-muted-foreground/20" />
-                    )}
-                  </div>
-                );
-              })}
-            </Card>
-          </TabsContent>
-        </Tabs>
+        {/* Main Content - Tabs removed, just scanner */}
+        <div className="mt-4">
+          {lastResult ? (
+            <StatusCard 
+              status={lastResult.status}
+              matchedQris={qrisList.find(q => q.id === lastResult.qrisId)}
+              timestamp={lastResult.timestamp}
+              onReset={handleReset}
+            />
+          ) : (
+            <Scanner onScan={handleScan} isProcessing={isProcessing} />
+          )}
+        </div>
       </div>
     </Layout>
   );

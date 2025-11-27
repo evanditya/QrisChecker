@@ -58,14 +58,6 @@ export default function StatusCard({ status, scannedData, matchedQris, timestamp
           <CardContent className="p-6 space-y-4 bg-card">
             {matchedQris && (
               <div className="space-y-3">
-                <div className="flex items-start gap-3 p-3 bg-muted/50 rounded-lg border border-border/50">
-                  <MapPin className="w-5 h-5 text-primary shrink-0 mt-0.5" />
-                  <div>
-                    <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Lokasi</p>
-                    <p className="font-serif font-semibold text-lg text-foreground">{matchedQris.location_label}</p>
-                  </div>
-                </div>
-
                 <div className="grid grid-cols-2 gap-3">
                   <div className="p-3 bg-muted/30 rounded-lg border border-border/50">
                     <p className="text-[10px] font-medium text-muted-foreground uppercase">Merchant</p>

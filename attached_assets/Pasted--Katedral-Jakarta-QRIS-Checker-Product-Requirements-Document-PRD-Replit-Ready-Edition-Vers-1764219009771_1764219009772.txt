@@ -1,0 +1,340 @@
+🏛️ Katedral Jakarta — QRIS Checker
+Product Requirements Document (PRD) — Replit-Ready Edition
+
+Version: v2.0
+Date: November 2025
+Prepared for: Replit AI / vibe coding
+Goal: Zero ambiguity, fully code-generatable
+
+1. Product Summary
+
+A Progressive Web App (Next.js 14) + FastAPI backend to verify QRIS stickers inside church areas before Mass. Verification is offline using Ed25519.
+
+If the scanned QRIS matches → MATCH
+If signature invalid / QRIS altered → MISMATCH + auto-photo + upload
+
+2. System Architecture
+Component	Technology	Notes
+Frontend	Next.js 14 PWA	Camera, QR decode, offline signature verification using WebCrypto
+Backend	FastAPI (Python)	Login, admin, scanning logs
+Database	SQLite (WAL mode)	Stored in /db/app.db
+Signature	Ed25519	Using PyNaCl on backend, WebCrypto on PWA
+Notification	SMTP email	Alerts
+Hosting	Replit	One workspace with backend + frontend folders
+
+Repo structure:
+
+/backend
+/frontend
+
+3. QRIS Signature Format (Final & Fixed)
+
+This is the most important part.
+Below is the exact deterministic format used by FastAPI to sign and PWA to verify.
+
+3.1 Full QRIS raw data
+
+The QR scanned by camera always contains a single EMV string, for example:
+
+00020101021226370011ID.JKATDRM.W5P01234567890209123456030312363004ID150810081234567502011153031234560403Jakarta53033605404123455630412QRKJ-ALTAR-01
+
+3.2 Subfield 62 (Digital Signature Block)
+
+The backend includes additional EMV template 62 containing:
+
+Subfield	Meaning	Example
+S0	key_id	"KT-KAT-001"
+S1	unix_timestamp (int)	1731145200
+S2	Ed25519 Signature (base64url)	"xb2Zl...Ax9K"
+S3	QRIS ID	"QRKJ-ALTAR-01"
+3.3 Payload to Sign (canonicalized)
+
+Signature is computed from:
+
+sign_payload = QRIS_ID + "|" + merchant_name_ref + "|" + merchant_city_ref + "|" + mid_or_proxy + "|" + timestamp_string
+
+
+Example:
+
+QRKJ-ALTAR-01|GEREJA KATEDRAL|JAKARTA|ID1234567890|1731145200
+
+3.4 Ed25519 Signature Behavior
+
+Backend signs using PyNaCl
+
+Frontend verifies offline using WebCrypto (Ed25519)
+
+Base64URL is used (no padding)
+
+4. Data Model
+
+All tables structured exactly for SQLite.
+
+4.1 parish
+id                INTEGER PK
+name              TEXT
+public_key_b64    TEXT
+key_id            TEXT
+
+4.2 qris
+id                TEXT PK (QRIS ID, ex: "QRKJ-ALTAR-01")
+parish_id         INTEGER FK
+location_label    TEXT
+mid_or_proxy      TEXT
+merchant_name_ref TEXT
+merchant_city_ref TEXT
+is_active         INTEGER (0/1)
+
+4.3 user_petugas
+id               INTEGER PK
+name             TEXT
+pin_alias        TEXT UNIQUE
+pin_hmac_hash    TEXT
+is_active        INTEGER (0/1)
+
+4.4 mass_schedule
+id                INTEGER PK
+parish_id         INTEGER FK
+title             TEXT
+start_at          TEXT (ISO 8601: "2025-12-15T17:00:00+07:00")
+recurrence_rule   TEXT ("WEEKLY:SATURDAY@17:00")
+target_qris       INTEGER
+
+
+Allowed recurrence:
+
+WEEKLY:<DAY>@<TIME>
+DAY: MONDAY / TUESDAY / ... / SUNDAY
+TIME: 24-hour (HH:MM)
+
+4.5 scan_event
+id           INTEGER PK
+parish_id    INTEGER
+qris_id      TEXT FK
+pin_alias    TEXT
+status       TEXT (MATCH / MISMATCH / ERROR)
+geo_lat      REAL NULL
+geo_lng      REAL NULL
+photo_url    TEXT NULL
+device_info  TEXT
+reason       TEXT NULL
+ts_client    INTEGER
+ts_server    INTEGER
+
+5. API Specifications (Final & Deterministic)
+5.1 /session/start — POST
+Request:
+{
+  "pin": "123456"
+}
+
+Response:
+{
+  "session_token": "jwt_or_random_token",
+  "parish": {
+    "id": 1,
+    "name": "Katedral Jakarta",
+    "key_id": "KT-KAT-001",
+    "public_key_b64": "mcI0...."
+  },
+  "qris_list": [
+    {
+      "id": "QRKJ-ALTAR-01",
+      "location_label": "Altar Kiri",
+      "mid_or_proxy": "ID1234567890",
+      "merchant_name_ref": "GEREJA KATEDRAL",
+      "merchant_city_ref": "JAKARTA",
+      "is_active": 1
+    }
+  ],
+  "server_time": 1731145301
+}
+
+5.2 /scan — POST
+
+Upload batch scan events.
+
+Request:
+{
+  "session_token": "...",
+  "scans": [
+    {
+      "qris_id": "QRKJ-ALTAR-01",
+      "status": "MATCH",
+      "geo_lat": -6.1702,
+      "geo_lng": 106.8310,
+      "device_info": "Chrome-Android-114",
+      "reason": null,
+      "ts_client": 1731145300,
+      "photo_base64": null
+    }
+  ]
+}
+
+Response:
+{
+  "stored": 1
+}
+
+5.3 Admin Endpoints
+
+I will keep them simple so Replit can generate code automatically:
+
+POST /admin/qris (create)
+PUT /admin/qris/{id} (update)
+GET /admin/qris (list)
+POST /admin/schedules
+GET /admin/schedules
+POST /admin/petugas
+POST /admin/qris/encode
+Request:
+{
+  "qris_id": "QRKJ-ALTAR-01"
+}
+
+Response:
+{
+  "raw_emv": "000201...6250...."
+}
+
+6. PWA Frontend Behavior
+6.1 Login Page
+
+Input PIN (6 digits)
+
+Call /session/start
+
+Save:
+
+session_token
+
+qris_list
+
+public_key
+
+key_id
+into IndexedDB.
+
+6.2 Camera Scan Page
+
+Capture QR → EMV string
+
+Extract field 62
+
+Extract:
+
+S0 = key_id
+
+S1 = timestamp
+
+S2 = signature
+
+S3 = qris_id
+
+Retrieve reference qris from offline DB
+
+Reconstruct payload:
+
+QRIS_ID|merchant_name_ref|merchant_city_ref|mid_or_proxy|timestamp
+
+
+Verify signature with WebCrypto
+
+If FAIL → auto-capture photo → add to queue
+
+Save scan event to offline queue
+
+Background uploader sends queue to /scan
+
+7. Checklist Logic
+
+A QRIS is considered swept when PWA detects MATCH status.
+
+Backend does NOT enforce; checklist is handled locally.
+
+Checklist formula:
+
+progress = scanned_match_qris / total_active_qris
+
+8. Email Notifications
+
+Triggered by backend cron every 1 minute.
+
+H–30 minutes before a schedule:
+
+If progress < 100%, send email:
+
+Subject: QRIS Sweep Not Completed
+Body: Only {progress}% completed for {schedule_title}.
+
+On mismatch:
+
+Attach:
+
+photo
+
+location
+
+qris_id
+
+pin_alias
+
+9. Purge Logic
+
+Runs daily at midnight:
+
+Delete scan_event older than 30 days
+
+Delete their photo files
+
+10. Frontend Offline Storage
+
+Stored in IndexedDB:
+
+qris_table
+id
+location_label
+mid_or_proxy
+merchant_name_ref
+merchant_city_ref
+
+scan_queue
+list<scan_event>
+
+session_info
+session_token
+public_key
+key_id
+
+11. Device Info Format
+
+Sent as simple string:
+
+Example:
+
+"Chrome-Android-114 (Pixel 6)"
+
+12. Photo Upload Format
+
+Max size: 200 KB
+Format: JPEG
+Resolution auto-resized to max width: 800px
+
+PWA encodes photo as Base64 before uploading.
+
+13. Acceptance Criteria
+No	Criteria	Result
+1	Offline verify	≤ 2 seconds
+2	Fake QRIS	mismatch + photo
+3	Checklist	100% scanned
+4	Audit	full log stored
+5	Retention	auto-purge 30 days
+14. Final Output
+
+Full working Replit project
+
+Backend /backend
+
+Frontend /frontend
+
+40 QRIS generated automatically using /admin/qris/encode

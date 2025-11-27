@@ -8,6 +8,7 @@ import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card } from "@/components/ui/card";
 import { CheckCircle2, ListTodo } from "lucide-react";
+import { toast } from "@/hooks/use-toast";
 
 export default function DashboardPage() {
   const { qrisList, addScanEvent, scanQueue } = useAppStore();
@@ -25,6 +26,35 @@ export default function DashboardPage() {
 
   const handleScan = async (data: string) => {
     setIsProcessing(true);
+    
+    // Get location first
+    let latitude: number | null = null;
+    let longitude: number | null = null;
+
+    try {
+      if (navigator.geolocation) {
+        const position = await new Promise<GeolocationPosition>((resolve, reject) => {
+          navigator.geolocation.getCurrentPosition(resolve, reject, {
+            enableHighAccuracy: true,
+            timeout: 5000,
+            maximumAge: 0
+          });
+        });
+        latitude = position.coords.latitude;
+        longitude = position.coords.longitude;
+      } else {
+        console.log("Geolocation is not supported by this browser.");
+      }
+    } catch (error) {
+      console.error("Error getting location:", error);
+      // Continue without location, but maybe warn user
+      toast({
+        title: "Location Access",
+        description: "Could not get precise location. Scan will be recorded without coordinates.",
+        variant: "default", // Warning-ish
+      });
+    }
+
     try {
       const result = await api.verifySignature(data);
       
@@ -37,8 +67,8 @@ export default function DashboardPage() {
         id: crypto.randomUUID(),
         qris_id: result.qrisId || "UNKNOWN",
         status,
-        geo_lat: null, // Mock
-        geo_lng: null,
+        geo_lat: latitude,
+        geo_lng: longitude,
         photo_url: status === 'MISMATCH' ? "mock_photo_base64" : null,
         device_info: navigator.userAgent,
         reason: result.isValid ? null : "Signature verification failed",

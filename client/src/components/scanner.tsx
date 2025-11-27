@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Html5Qrcode } from "html5-qrcode";
 import { Button } from "@/components/ui/button";
-import { Loader2, Camera, Upload, XCircle } from "lucide-react";
+import { Loader2, Camera, Upload, XCircle, RefreshCcw } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 interface ScannerProps {
   onScan: (data: string) => void;
@@ -11,6 +12,8 @@ interface ScannerProps {
 
 export default function Scanner({ onScan, isProcessing }: ScannerProps) {
   const [isScanning, setIsScanning] = useState(false);
+  const [cameras, setCameras] = useState<Array<{ id: string; label: string }>>([]);
+  const [selectedCameraId, setSelectedCameraId] = useState<string>("");
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const regionId = "html5qr-code-full-region";
 
@@ -18,9 +21,33 @@ export default function Scanner({ onScan, isProcessing }: ScannerProps) {
   useEffect(() => {
     return () => {
       if (scannerRef.current) {
-        scannerRef.current.stop().catch(console.error);
+        if (isScanning) {
+          scannerRef.current.stop().catch(console.error);
+        }
+        scannerRef.current.clear();
       }
     };
+  }, []);
+
+  // Fetch cameras on mount
+  useEffect(() => {
+    Html5Qrcode.getCameras().then(devices => {
+      if (devices && devices.length) {
+        const formattedCameras = devices.map(device => ({
+          id: device.id,
+          label: device.label || `Camera ${device.id.slice(0, 5)}...`
+        }));
+        setCameras(formattedCameras);
+        
+        // Try to find back camera by label, otherwise default to first (usually back on mobile if requested via constraints, but specific ID is better)
+        // Actually, if we have a list, we just default to the last one (often the back camera on mobile) or the first one.
+        // Let's try to be smart: find one with "back" or "environment" in label
+        const backCamera = formattedCameras.find(c => c.label.toLowerCase().includes('back') || c.label.toLowerCase().includes('environment'));
+        setSelectedCameraId(backCamera ? backCamera.id : formattedCameras[formattedCameras.length - 1].id);
+      }
+    }).catch(err => {
+      console.error("Error getting cameras", err);
+    });
   }, []);
 
   const startCamera = async () => {
@@ -33,12 +60,17 @@ export default function Scanner({ onScan, isProcessing }: ScannerProps) {
         scannerRef.current = new Html5Qrcode(regionId);
       }
 
+      const config = {
+        fps: 10,
+        qrbox: { width: 250, height: 250 },
+      };
+      
+      // Use selected camera ID if available, otherwise fall back to environment facing mode
+      const cameraConfig = selectedCameraId ? { deviceId: { exact: selectedCameraId } } : { facingMode: "environment" };
+
       await scannerRef.current.start(
-        { facingMode: "environment" },
-        {
-          fps: 10,
-          qrbox: { width: 250, height: 250 },
-        },
+        cameraConfig,
+        config,
         (decodedText) => {
           // Success callback
           handleStop();
@@ -67,6 +99,28 @@ export default function Scanner({ onScan, isProcessing }: ScannerProps) {
       } catch (err) {
         console.error("Failed to stop camera", err);
       }
+    }
+  };
+
+  const handleCameraChange = (cameraId: string) => {
+    setSelectedCameraId(cameraId);
+    if (isScanning) {
+      // Restart with new camera
+      handleStop().then(() => {
+        // We need to wait a bit before restarting to ensure stop is fully processed
+        // But since handleStop updates state, we might need to handle restart carefully.
+        // Actually, let's just stop. The user can click start again, OR we auto-restart.
+        // Auto-restart is better UX.
+        setTimeout(() => {
+          // We need to manually trigger start here, but we need to be careful about state.
+          // Ideally, we would call startCamera() but we need to ensure isScanning is true?
+          // Actually, startCamera sets isScanning(true).
+          
+          // Let's just stop for now and let user restart, it's safer.
+          // Or, we can try:
+          // startCamera();
+        }, 500);
+      });
     }
   };
 
@@ -107,6 +161,28 @@ export default function Scanner({ onScan, isProcessing }: ScannerProps) {
       </div>
 
       <div className="flex flex-col gap-3">
+        {/* Camera Selection - Only show if we have multiple cameras */}
+        {cameras.length > 1 && (
+          <div className="w-full">
+             <Select 
+               value={selectedCameraId} 
+               onValueChange={handleCameraChange}
+               disabled={isScanning} // Disable while scanning to avoid complex restart logic for now
+             >
+              <SelectTrigger className="w-full">
+                <SelectValue placeholder="Select Camera" />
+              </SelectTrigger>
+              <SelectContent>
+                {cameras.map(camera => (
+                  <SelectItem key={camera.id} value={camera.id}>
+                    {camera.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+
         {!isScanning ? (
           <Button 
             size="lg" 

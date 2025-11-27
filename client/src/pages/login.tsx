@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { useLocation } from "wouter";
 import { useAppStore } from "@/lib/store";
-import { api } from "@/lib/mock-api";
+import { api } from "@/lib/api";
 import { toast } from "@/hooks/use-toast";
 import PinInput from "@/components/pin-input";
 import logoImg from "@assets/generated_images/emblem_of_jakarta_cathedral_for_app_logo.png";

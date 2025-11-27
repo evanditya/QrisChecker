@@ -1,6 +1,6 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useAppStore, ScanEvent } from "@/lib/store";
-import { api } from "@/lib/mock-api";
+import { api } from "@/lib/api";
 import Layout from "@/components/layout";
 import Scanner from "@/components/scanner";
 import StatusCard from "@/components/status-card";
@@ -10,7 +10,7 @@ import { toast } from "@/hooks/use-toast";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export default function DashboardPage() {
-  const { qrisList, addScanEvent, scanQueue } = useAppStore();
+  const { qrisList, addScanEvent, scanQueue, sessionToken } = useAppStore();
   const [isProcessing, setIsProcessing] = useState(false);
   const [selectedSchedule, setSelectedSchedule] = useState("sat-17");
   const [lastResult, setLastResult] = useState<{
@@ -30,6 +30,41 @@ export default function DashboardPage() {
   );
   
   const progress = totalActive > 0 ? Math.round((scannedIds.size / totalActive) * 100) : 0;
+
+  // Background sync: Upload pending scans
+  useEffect(() => {
+    const syncScans = async () => {
+      if (scanQueue.length === 0 || !sessionToken) return;
+
+      try {
+        const scansToUpload = scanQueue.map(s => ({
+          qris_id: s.qris_id,
+          schedule_code: s.schedule_id,
+          status: s.status,
+          geo_lat: s.geo_lat,
+          geo_lng: s.geo_lng,
+          device_info: s.device_info,
+          reason: s.reason,
+          ts_client: s.ts_client,
+          photo_base64: s.photo_url,
+        }));
+
+        await api.submitScan(sessionToken, scansToUpload);
+        console.log("✅ Scans synced to server");
+      } catch (error) {
+        console.error("Failed to sync scans:", error);
+      }
+    };
+
+    // Sync every 30 seconds
+    const interval = setInterval(syncScans, 30000);
+    // Also sync immediately if we have pending scans
+    if (scanQueue.length > 0) {
+      syncScans();
+    }
+
+    return () => clearInterval(interval);
+  }, [scanQueue, sessionToken]);
 
   const handleScan = async (data: string) => {
     setIsProcessing(true);
@@ -68,7 +103,7 @@ export default function DashboardPage() {
       const event: ScanEvent = {
         id: crypto.randomUUID(),
         qris_id: result.qrisId || "UNKNOWN",
-        schedule_id: selectedSchedule, // Attach current schedule ID
+        schedule_id: selectedSchedule,
         status,
         geo_lat: latitude,
         geo_lng: longitude,
@@ -147,7 +182,7 @@ export default function DashboardPage() {
           </p>
         </div>
 
-        {/* Main Content - Tabs removed, just scanner */}
+        {/* Main Content - Scanner */}
         <div className="mt-4">
           {lastResult ? (
             <StatusCard 
